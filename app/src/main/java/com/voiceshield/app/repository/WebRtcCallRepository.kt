@@ -38,6 +38,7 @@ class WebRtcCallRepository(
     private var isRemoteDescriptionSet = false
     private var isInitialized = false
     private var signalingCollectionJob: Job? = null
+    private var peerConnectionObserver: PeerConnection.Observer? = null
 
     fun initialize(vsId: String, firebaseUid: String, name: String) {
         if (isInitialized && currentVoiceShieldId == vsId) {
@@ -69,6 +70,7 @@ class WebRtcCallRepository(
         
         stopDurationTimer()
         webRtcManager.close()
+        peerConnectionObserver = null
         
         currentVoiceShieldId?.let { signalingRepository.clear(it) }
         
@@ -160,6 +162,7 @@ class WebRtcCallRepository(
         
         val observer = object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate?) {
+                Log.d(TAG, "ICE_GENERATED callId=$callId mid=${candidate?.sdpMid} mLine=${candidate?.sdpMLineIndex}")
                 candidate?.let {
                     val target = _sessionState.value.contact?.voiceShieldId
                     if (target != null) {
@@ -176,13 +179,15 @@ class WebRtcCallRepository(
                 }
             }
             override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
-                Log.d(TAG, "ICE_STATE callId=$callId state=$newState")
+                Log.d(TAG, "ICE_CONNECTION_STATE callId=$callId state=$newState")
                 if (newState == PeerConnection.IceConnectionState.CONNECTED || newState == PeerConnection.IceConnectionState.COMPLETED) {
                     onCallConnected(callId)
                 }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-            override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) {}
+            override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) {
+                Log.d(TAG, "ICE_GATHERING_STATE callId=$callId state=$newState")
+            }
             override fun onSignalingChange(newState: PeerConnection.SignalingState?) {}
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
             override fun onAddStream(stream: MediaStream?) {}
@@ -193,14 +198,14 @@ class WebRtcCallRepository(
                 Log.d(TAG, "REMOTE_TRACK_ADDED callId=$callId")
             }
         }
-        
+        peerConnectionObserver = observer
+
         val pc = webRtcManager.createPeerConnection(observer)
-        
+
         if (pc != null && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             webRtcManager.startLocalAudio()
-            webRtcManager.getLocalAudioTrack()?.let { track ->
+            if (webRtcManager.addLocalAudioTrack(pc)) {
                 Log.d(TAG, "LOCAL_AUDIO_ADDED callId=$callId")
-                pc.addTrack(track)
             }
         }
         
@@ -318,6 +323,7 @@ class WebRtcCallRepository(
         
         stopDurationTimer()
         webRtcManager.close()
+        peerConnectionObserver = null
         
         audioManager.mode = AudioManager.MODE_NORMAL
         audioManager.isSpeakerphoneOn = false

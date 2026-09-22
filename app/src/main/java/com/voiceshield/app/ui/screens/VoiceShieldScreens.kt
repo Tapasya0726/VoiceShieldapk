@@ -1,11 +1,11 @@
 package com.voiceshield.app.ui.screens
 
 import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -323,6 +323,30 @@ fun OnboardingFeature(icon: ImageVector, title: String, sub: String) {
 
 @Composable
 fun PermissionsScreen(onNavigateToProfile: () -> Unit) {
+
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { result ->
+
+            val microphoneGranted =
+                result[Manifest.permission.RECORD_AUDIO] == true
+
+            val contactsGranted =
+                result[Manifest.permission.READ_CONTACTS] == true
+
+            val notificationsGranted =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    result[Manifest.permission.POST_NOTIFICATIONS] == true
+                } else {
+                    true
+                }
+
+            if (microphoneGranted && contactsGranted && notificationsGranted) {
+                onNavigateToProfile()
+            }
+        }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -368,7 +392,18 @@ fun PermissionsScreen(onNavigateToProfile: () -> Unit) {
             Spacer(modifier = Modifier.weight(1f))
 
             Button(
-                onClick = onNavigateToProfile,
+                onClick = {
+                    val permissions = mutableListOf(
+                        Manifest.permission.RECORD_AUDIO,
+                        Manifest.permission.READ_CONTACTS
+                    )
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+
+                    permissionLauncher.launch(permissions.toTypedArray())
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(60.dp),

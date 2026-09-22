@@ -12,17 +12,16 @@ import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 class WebRtcManager(private val context: Context) {
     companion object {
         private const val TAG = "WebRtcManager"
     }
 
-    private val peerConnectionExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var factory: PeerConnectionFactory? = null
     private var peerConnection: PeerConnection? = null
+    // Strong ref so native ICE callbacks are not lost after preparePeerConnection() returns.
+    private var peerConnectionObserver: PeerConnection.Observer? = null
     private var localAudioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
 
@@ -52,9 +51,9 @@ class WebRtcManager(private val context: Context) {
     }
 
     fun createPeerConnection(observer: PeerConnection.Observer): PeerConnection? {
-        // Close previous if exists
-        peerConnection?.close()
-        
+        // Close previous on this thread so a queued close cannot replace the new PC.
+        closeInternal()
+
         val iceServers = listOf(
             PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
             PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
@@ -62,9 +61,12 @@ class WebRtcManager(private val context: Context) {
         )
         val rtcConfig = PeerConnection.RTCConfiguration(iceServers)
         rtcConfig.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-        
-        peerConnection = factory?.createPeerConnection(rtcConfig, observer)
-        return peerConnection
+
+        peerConnectionObserver = observer
+        val pc = factory?.createPeerConnection(rtcConfig, observer)
+        peerConnection = pc
+        Log.d(TAG, "PC_CREATED iceServers=${iceServers.size} attachedObserver=${pc != null}")
+        return pc
     }
 
     fun startLocalAudio() {
@@ -76,22 +78,35 @@ class WebRtcManager(private val context: Context) {
 
     fun getLocalAudioTrack(): AudioTrack? = localAudioTrack
 
+    fun addLocalAudioTrack(pc: PeerConnection): Boolean {
+        val track = localAudioTrack ?: return false
+        pc.addTrack(track, listOf("ARDAMS"))
+        return true
+    }
+
     fun setMuted(muted: Boolean) {
         localAudioTrack?.setEnabled(!muted)
     }
 
     fun createOffer(observer: SdpObserver) {
         val constraints = MediaConstraints()
+        constraints.mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
         peerConnection?.createOffer(observer, constraints)
     }
 
     fun createAnswer(observer: SdpObserver) {
         val constraints = MediaConstraints()
+        constraints.mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
         peerConnection?.createAnswer(observer, constraints)
     }
 
     fun setLocalDescription(observer: SdpObserver, sdp: SessionDescription) {
-        peerConnection?.setLocalDescription(observer, sdp)
+        val pc = peerConnection
+        if (pc == null) {
+            Log.e(TAG, "SET_LOCAL_DESC skipped: PeerConnection is null")
+            return
+        }
+        pc.setLocalDescription(observer, sdp)
     }
 
     fun setRemoteDescription(observer: SdpObserver, sdp: SessionDescription) {
@@ -103,12 +118,15 @@ class WebRtcManager(private val context: Context) {
     }
 
     fun close() {
-        peerConnectionExecutor.execute {
-            peerConnection?.close()
-            peerConnection = null
-            localAudioSource?.dispose()
-            localAudioSource = null
-            localAudioTrack = null
-        }
+        closeInternal()
+    }
+
+    private fun closeInternal() {
+        peerConnection?.close()
+        peerConnection = null
+        peerConnectionObserver = null
+        localAudioSource?.dispose()
+        localAudioSource = null
+        localAudioTrack = null
     }
 }
