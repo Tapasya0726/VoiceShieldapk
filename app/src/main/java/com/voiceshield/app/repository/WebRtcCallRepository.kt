@@ -20,6 +20,7 @@ class WebRtcCallRepository(
 
     private val TAG = "WebRtcRepo"
     private val webRtcManager = WebRtcManager(context)
+    private val backendWebSocketRepository = BackendWebSocketRepository()
     private val _sessionState = MutableStateFlow(CallSessionState())
     override val sessionState = _sessionState.asStateFlow()
 
@@ -65,6 +66,7 @@ class WebRtcCallRepository(
 
     fun cleanup() {
         Log.d(TAG, "WEBRTC: REPOSITORY_CLEANUP")
+        backendWebSocketRepository.disconnect()
         signalingCollectionJob?.cancel()
         signalingCollectionJob = null
         
@@ -217,6 +219,7 @@ class WebRtcCallRepository(
         if (_sessionState.value.callId != callId || _sessionState.value.connectionState == CallConnectionState.ACTIVE) return
         
         Log.d(TAG, "CALL_ACTIVE callId=$callId")
+        backendWebSocketRepository.connect(callId)
         val start = System.currentTimeMillis()
         _sessionState.value = _sessionState.value.copy(
             connectionState = CallConnectionState.ACTIVE,
@@ -309,6 +312,7 @@ class WebRtcCallRepository(
     }
 
     private fun endCallLocally() {
+        backendWebSocketRepository.disconnect()
         val end = System.currentTimeMillis()
         val start = _sessionState.value.startedAtMillis
         val duration = if (start != null) (end - start) / 1000 else _sessionState.value.durationSeconds
