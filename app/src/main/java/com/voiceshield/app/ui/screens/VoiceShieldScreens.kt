@@ -643,6 +643,7 @@ fun HomeScreen(
     viewModel: MainViewModel,
     callViewModel: CallViewModel,
     onNavigateToMakeCall: () -> Unit,
+    onNavigateToAudioAnalysis: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
@@ -730,7 +731,27 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(40.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable { onNavigateToAudioAnalysis() }
+                    .border(1.dp, CyberTeal.copy(alpha = 0.2f), RoundedCornerShape(22.dp)),
+                colors = CardDefaults.cardColors(containerColor = CyberSurface),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(CyberTeal.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = CyberTeal, modifier = Modifier.size(26.dp))
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text("ANALYZE AUDIO", style = MaterialTheme.typography.titleMedium, color = TextNearWhite, fontWeight = FontWeight.Black, letterSpacing = .5.sp)
+                        Text("Choose a file for audio analysis", style = MaterialTheme.typography.bodySmall, color = TextCoolGrayGreen)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Recent Activity
             Row(

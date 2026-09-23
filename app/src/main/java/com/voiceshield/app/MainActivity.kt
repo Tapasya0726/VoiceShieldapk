@@ -19,11 +19,14 @@ import com.voiceshield.app.ui.screens.*
 import com.voiceshield.app.ui.theme.VoiceShieldTheme
 import com.voiceshield.app.viewmodel.CallViewModel
 import com.voiceshield.app.viewmodel.MainViewModel
+import com.voiceshield.app.viewmodel.AudioAnalysisViewModel
+import com.voiceshield.app.model.AudioAnalysisUiState
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private val callViewModel: CallViewModel by viewModels()
+    private val audioAnalysisViewModel: AudioAnalysisViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,6 +35,7 @@ class MainActivity : ComponentActivity() {
             VoiceShieldTheme {
                 val navController = rememberNavController()
                 val sessionState by callViewModel.sessionState.collectAsState()
+                val audioAnalysisState by audioAnalysisViewModel.uiState.collectAsState()
                 val isSetupCompleted by viewModel.isSetupCompleted.collectAsState(initial = true)
 
                 // Navigation Observer for Call States
@@ -59,6 +63,12 @@ class MainActivity : ComponentActivity() {
                             navController.popBackStack("home", inclusive = false)
                         }
                         else -> {}
+                    }
+                }
+
+                LaunchedEffect(audioAnalysisState) {
+                    if (audioAnalysisState is AudioAnalysisUiState.Success && navController.currentDestination?.route == "audio_analysis") {
+                        navController.navigate("audio_result")
                     }
                 }
 
@@ -125,6 +135,10 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToMakeCall = {
                                     navController.navigate("contact_selection")
                                 },
+                                onNavigateToAudioAnalysis = {
+                                    audioAnalysisViewModel.retryFileSelection()
+                                    navController.navigate("audio_analysis")
+                                },
                                 onNavigateToHistory = {
                                     navController.navigate("history")
                                 },
@@ -132,6 +146,31 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate("settings")
                                 }
                             )
+                        }
+                        composable("audio_analysis") {
+                            AudioAnalysisScreen(
+                                viewModel = audioAnalysisViewModel,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable("audio_result") {
+                            val result = (audioAnalysisState as? AudioAnalysisUiState.Success)?.result
+                            if (result != null) {
+                                AudioAnalysisResultScreen(
+                                    result = result,
+                                    onUploadAnother = {
+                                        audioAnalysisViewModel.retryFileSelection()
+                                        navController.popBackStack("audio_analysis", false)
+                                    },
+                                    onBackToHome = {
+                                        audioAnalysisViewModel.retryFileSelection()
+                                        navController.navigate("home") {
+                                            popUpTo("home") { inclusive = false }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                )
+                            }
                         }
                         composable("contact_selection") {
                             ContactSelectionScreen(
